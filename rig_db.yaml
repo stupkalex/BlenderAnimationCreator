@@ -1,0 +1,523 @@
+# rig_db.yaml — Tier 1 Core Knowledge: Armature_Ecorche
+#
+# This is the structured rig reference loaded by all agents.
+# Contains ONLY rig-general facts (valid for ANY exercise).
+# Category-specific patterns → tier2_categories/
+# Exercise-specific values → tier3_exercises/
+#
+# Source: Ecorche/Rig Architecture.md + Ecorche/Learned Principles.md
+
+meta:
+  rig_name: "Armature_Ecorche"
+  source: "Alex Lashko Muscle Anatomy Ecorche"
+  blender_version: "4.5"
+  total_bones: 343
+  modification_policy: "NEVER modify armature — FBX animations must match original in Unity"
+
+# ===========================================================================
+# Control Bones
+# ===========================================================================
+
+control_bones:
+
+  # --- Global / Root ---
+  CON_Global:
+    type: root
+    rotation_mode: QUATERNION
+    parent: null
+    purpose: "Root position + orientation of entire model"
+    keyframe: [location, rotation_quaternion]
+
+  Hip:
+    type: root
+    rotation_mode: QUATERNION
+    parent: CON_Global
+    purpose: "Pelvis offset from root"
+    keyframe: [location]
+
+  # --- Spine ---
+  CON_Spine_Lumbar:
+    type: spine
+    rotation_mode: XYZ
+    parent: Hip
+    purpose: "Lower spine bend"
+    keyframe: [rotation_euler]
+
+  CON_Spine_Thoracic:
+    type: spine
+    rotation_mode: XYZ
+    parent: MCH_pad  # mechanism bone
+    purpose: "Mid spine bend"
+    keyframe: [rotation_euler]
+
+  CON_Spine_Cervical:
+    type: spine
+    rotation_mode: XYZ
+    parent: MCH_pad
+    purpose: "Neck bend"
+    keyframe: [rotation_euler]
+
+  # --- Arms (L/R) ---
+  CON_Arm_IK:
+    type: ik_target
+    rotation_mode: QUATERNION
+    parent: Spine_T1  # CRITICAL: NOT CON_Global!
+    purpose: "Hand IK target — position only, NOT orientation"
+    keyframe: [location]
+    sides: [".L", ".R"]
+    traps:
+      - "Parented to Spine_T1, not CON_Global"
+      - "Naive parent.matrix.inverted() FAILS"
+      - "Must use Jacobian solver"
+
+  CON_Elbow_Target:
+    type: pole_target
+    rotation_mode: QUATERNION
+    parent: Spine_T1
+    purpose: "Elbow direction control"
+    keyframe: [location]
+    sides: [".L", ".R"]
+    traps:
+      - "After CON_Global rotation, ends up on wrong side"
+      - "NEVER set location = world_coords"
+      - "Always use solve_bone_to_world()"
+
+  MCH_TRG_Clavicle:
+    type: shape_control
+    rotation_mode: XYZ
+    parent: Spine_T1
+    purpose: "Shoulder shape fine-tune (small effect)"
+    keyframe: [location]
+    sides: [".L", ".R"]
+    notes: "loc.Y → shoulder fwd/back, loc.Z → up/down. ~2-3cm per 5cm offset. Does NOT move hand."
+
+  # --- Hands (L/R) ---
+  Hand_Carpal:
+    type: rotation_control
+    rotation_mode: XYZ
+    parent: hand_chain
+    purpose: "Wrist rotation"
+    keyframe: [rotation_euler]
+    sides: [".L", ".R"]
+    axes:
+      X: "wrist flexion/extension (LIMIT: ±30°)"
+      Y: "blocked by constraint (LIMIT: -100°..+80° but effectively unused)"
+      Z: "pronation/supination (LIMIT: ±90°)"
+    constraints:
+      - "LIMIT_ROTATION: X ±30°, Y -100..+80, Z ±90"
+      - "IK controls POSITION only, NOT hand orientation"
+
+  Hand_Metacarpal_1st:
+    type: rotation_control
+    rotation_mode: QUATERNION
+    parent: Hand_Carpal
+    purpose: "Thumb orientation"
+    keyframe: [rotation_quaternion]
+    sides: [".L", ".R"]
+
+  CON_Fingers_Bend:
+    type: rotation_control
+    rotation_mode: XYZ
+    parent: Hand_Carpal
+    purpose: "Finger curl (X axis primary)"
+    keyframe: [rotation_euler]
+    sides: [".L", ".R"]
+
+  # --- Legs (L/R) ---
+  CON_Leg_IK:
+    type: ik_target
+    rotation_mode: XYZ
+    parent: CON_Global
+    purpose: "Foot IK target"
+    keyframe: [location]
+    sides: [".L", ".R"]
+
+  CON_Knee_Target:
+    type: pole_target
+    rotation_mode: QUATERNION
+    parent: CON_Global
+    purpose: "Knee direction control"
+    keyframe: [location]
+    sides: [".L", ".R"]
+    traps:
+      - "After CON_Global rotation, ends up on wrong side"
+      - "Always recompute via solve_bone_to_world()"
+
+  # --- Feet (L/R) ---
+  Foot_Tarsals:
+    type: rotation_control
+    rotation_mode: XYZ
+    parent: NONE  # root-level!
+    purpose: "Ankle rotation"
+    keyframe: [rotation_euler]
+    sides: [".L", ".R"]
+    axes:
+      X: "dorsiflexion / plantarflexion (primary)"
+      Y: "inversion / eversion"
+      Z: "minimal effect"
+    constraints:
+      - "CHILD_OF constraint → follows IK chain"
+      - "DO NOT position directly"
+      - "Jacobian for leg→toe DOES NOT CONVERGE"
+    traps:
+      - "Root-level bone with CHILD_OF"
+      - "Only use for rotation, never position"
+
+  CON_Foot_Toes_Bend:
+    type: rotation_control
+    rotation_mode: XYZ
+    parent: Foot_Tarsals
+    purpose: "Toe curl (X axis primary)"
+    keyframe: [rotation_euler]
+    sides: [".L", ".R"]
+
+  # --- Scapulae (L/R) ---
+  Scapula_Main:
+    type: rotation_control
+    rotation_mode: QUATERNION
+    parent: spine_chain
+    purpose: "Scapula protraction/retraction"
+    keyframe: [rotation_quaternion]
+    sides: [".L", ".R"]
+    notes: "No constraints — free rotation"
+
+  Scapula_Acromion:
+    type: rotation_control
+    rotation_mode: XYZ
+    parent: Scapula_Main
+    purpose: "Scapula detail refinement"
+    keyframe: [rotation_euler]
+    sides: [".L", ".R"]
+
+  Clavicle:
+    type: auto_control
+    rotation_mode: XYZ  # XZY order
+    parent: Spine_T1
+    purpose: "Shoulder girdle — auto-aims via DAMPED_TRACK + LIMIT_ROTATION"
+    keyframe: [rotation_euler]
+    sides: [".L", ".R"]
+
+# ===========================================================================
+# Never Keyframe
+# ===========================================================================
+
+never_keyframe:
+  prefixes:
+    - "MCH_"          # mechanism bones (driven by constraints)
+    - "MCH_STR_"      # stretch/muscle simulation
+    - "UI_"           # UI driver bones
+  specific:
+    - "Arm_Upper_IK"  # IK chain bones
+    - "Arm_Lower_IK"
+    - "Leg_Upper_IK"
+    - "MCH_Leg_Lower_IK"
+
+# ===========================================================================
+# IK System
+# ===========================================================================
+
+ik_system:
+  arms:
+    ik_bone: "Arm_Lower_IK"
+    chain_length: 2
+    target: "CON_Arm_IK"
+    pole: "CON_Elbow_Target"
+    target_parent: "Spine_T1"  # NOT CON_Global!
+    blend: "Copy Transforms (IK inf=1.0, FK inf=0.0)"
+
+  legs:
+    ik_bone: "MCH_Leg_Lower_IK"
+    chain_length: 2
+    target: "CON_Leg_IK"
+    pole: "CON_Knee_Target"
+    target_parent: "CON_Global"
+
+  feet:
+    bone: "Foot_Tarsals"
+    parent: "NONE (root-level)"
+    constraint: "CHILD_OF → follows IK chain"
+    note: "Indirect relationship — Jacobian does not converge"
+
+  hands:
+    bone: "Hand_Carpal"
+    constraint: "LIMIT_ROTATION"
+    note: "IK controls POSITION only, NOT hand orientation"
+
+# ===========================================================================
+# Orientation Presets
+# ===========================================================================
+
+orientations:
+  prone:
+    description: "Lying face DOWN"
+    quaternion: "Quaternion((1,0,0), rad(-90)) @ Quaternion((0,0,1), rad(180))"
+    notes:
+      - "TRAP: Only -90°X gives SUPINE (face up). Need +180°Z for prone."
+      - "S-curve makes head ~24cm higher than hips"
+      - "Requires binary search for compensating tilt"
+
+  supine:
+    description: "Lying face UP"
+    quaternion: "Quaternion((1,0,0), rad(-90))"
+
+  standing:
+    description: "Upright (rest pose)"
+    quaternion: "Identity"
+
+# ===========================================================================
+# Solver Strategies
+# ===========================================================================
+
+solver_strategies:
+  arm_position:
+    method: "Jacobian (one-step)"
+    bone: "CON_Arm_IK"
+    effector: "Hand_Carpal"
+    reason: "CON_Arm_IK parented to Spine_T1 — deep hierarchy breaks naive inverse"
+    rules:
+      - "ONE step only, do NOT iterate"
+      - "eps=0.005 for Jacobian"
+      - "Reset loc to (0,0,0) before computing"
+
+  hand_floor_contact:
+    method: "Adaptive binary search"
+    bone: "CON_Arm_IK"
+    measure: "lowest_z_hand (scan ALL finger bones head+tail)"
+    reason: "Sensitivity reverses at ~120° arm angle"
+    rules:
+      - "Probe axis sensitivity first"
+      - "Max 25 iterations"
+      - "Tolerance: 0.001m"
+
+  leg_floor_contact:
+    method: "Binary search on Z axis"
+    bone: "CON_Leg_IK"
+    measure: "lowest_z_foot (scan ALL toe bones head+tail)"
+    reason: "Foot_Tarsals CHILD_OF breaks Jacobian convergence"
+    rules:
+      - "Search on loc.Z, NOT loc.Y"
+      - "d(toe_z)/d(loc.Z) ≈ -0.271 (correct)"
+      - "d(toe_z)/d(loc.Y) ≈ +0.456 (WRONG direction!)"
+      - "Max 25 iterations"
+
+  body_tilt:
+    method: "Binary search on CON_Global extra X rotation"
+    range: "[-25°, 0°]"
+    measure: "head_z - hip_z"
+    reason: "Spine S-curve offset varies by orientation"
+
+  pole_targets:
+    method: "Jacobian solve_bone_to_world"
+    reason: "Parent chain + rotation makes local ≠ world"
+    rules:
+      - "NEVER set location = world_coords directly"
+      - "Recompute after ANY CON_Global rotation"
+
+# ===========================================================================
+# Known Traps
+# ===========================================================================
+
+known_traps:
+  - id: trap_floor_contact
+    description: "Floor contact ≠ bone head position"
+    detail: "Scan ALL child bone heads AND tails. CON_Fingers_Bend.tail is the true hand contact."
+    affected: ["Hand_Carpal", "Foot_Tarsals", "CON_Fingers_Bend", "CON_Foot_Toes_Bend"]
+
+  - id: trap_pole_after_rotation
+    description: "Pole targets wrong after CON_Global rotation"
+    detail: "After ANY non-trivial rotation, pole targets end up on wrong side. ALWAYS recompute."
+    affected: ["CON_Elbow_Target", "CON_Knee_Target"]
+
+  - id: trap_arm_ik_parent
+    description: "CON_Arm_IK parented to Spine_T1, NOT CON_Global"
+    detail: "Arm IK targets move in Spine_T1 space. Only Jacobian works for positioning."
+    affected: ["CON_Arm_IK"]
+
+  - id: trap_foot_child_of
+    description: "Foot_Tarsals is root-level with CHILD_OF constraint"
+    detail: "Jacobian for leg→toe doesn't converge. Use binary search on CON_Leg_IK instead."
+    affected: ["Foot_Tarsals", "CON_Leg_IK"]
+
+  - id: trap_jacobian_iterations
+    description: "Jacobian: do NOT iterate"
+    detail: "One-step solve is correct and stable. Multiple iterations DIVERGE on this rig."
+    affected: ["all IK solves"]
+
+  - id: trap_view_layer_update
+    description: "Must call view_layer.update() before reading world positions"
+    detail: "Blender caches transforms. Without update(), positions are stale."
+    affected: ["all world position reads"]
+
+  - id: trap_rotation_modes
+    description: "Rotation modes vary per bone"
+    detail: "QUAT: CON_Global, Hip, CON_Arm_IK, elbow/knee targets, Scapula_Main. XYZ: all others."
+    affected: ["all keyframed bones"]
+
+  - id: trap_operation_order
+    description: "Operations must follow strict order"
+    detail: "1) Rotations first 2) IK solve 3) Height/floor adjust 4) Verify 5) Mirror L→R"
+    affected: ["all posing operations"]
+
+  - id: trap_arm_sensitivity_reversal
+    description: "CON_Arm_IK sensitivity reverses at ~120° arm angle"
+    detail: "Straight arms: +Y → hand down. Bent arms: +Y → hand UP. Must probe direction first."
+    affected: ["CON_Arm_IK", "solve_hand_floor"]
+
+  - id: trap_leg_z_not_y
+    description: "Leg binary search uses loc.Z, NOT loc.Y"
+    detail: "d(toe_z)/d(loc.Z)=-0.271 (correct). d(toe_z)/d(loc.Y)=+0.456 (INCREASES height!)"
+    affected: ["CON_Leg_IK", "solve_leg_floor"]
+
+# ===========================================================================
+# Operations Order
+# ===========================================================================
+
+operation_order:
+  posing:
+    - step: 1
+      action: "Set rotations (CON_Global, spine, hands, feet)"
+      reason: "Rotations change effector positions"
+    - step: 2
+      action: "IK solve (arm positions)"
+      reason: "Must happen after rotations"
+    - step: 3
+      action: "Height adjustment / floor contact solve"
+      reason: "Fine-tune after gross positioning"
+    - step: 4
+      action: "Verify measurements"
+      reason: "Check before committing"
+    - step: 5
+      action: "Mirror L → R"
+      reason: "ALWAYS solve L first, guarantees symmetry"
+
+# ===========================================================================
+# Rest Pose Coordinates (T-pose, standing)
+# ===========================================================================
+
+rest_pose:
+  CON_Global:     [0.000,  0.000, 0.000]
+  Hip:            [0.000,  0.000, 0.863]
+  Head:           [0.000,  0.007, 1.652]
+  Spine_T1:       [0.000,  0.034, 1.471]
+  "Hand_Carpal.L":  [0.526, -0.084, 1.061]
+  "CON_Arm_IK.L":   [0.526, -0.084, 1.061]
+  "CON_Leg_IK.L":   [0.152,  0.061, 0.078]
+  "Foot_Tarsals.L": [0.152,  0.061, 0.078]
+  # R side = mirror X (negate X coordinate)
+
+# ===========================================================================
+# Floor Contact Bones (for scanning lowest Z)
+# ===========================================================================
+
+floor_contact:
+  hand_bones:
+    - Hand_Carpal
+    - Hand_Metacarpal_1st
+    - CON_Fingers_Bend
+    - Hand_Phalanx_2nd_03
+    - Hand_Phalanx_3rd_03
+    - Hand_Phalanx_4th_03
+    - Hand_Phalanx_5th_03
+
+  foot_bones:
+    - Foot_Tarsals
+    - CON_Foot_Toes_Bend
+    - Foot_Metatarsal_1st
+    - Foot_Metatarsal_2nd
+    - Foot_Metatarsal_3rd
+    - Foot_Metatarsal_4th
+    - Foot_Metatarsal_5th
+    - Foot_Phalanx_1st_01
+    - Foot_Phalanx_2nd_01
+    - Foot_Phalanx_3rd_01
+    - Foot_Phalanx_4th_01
+    - Foot_Phalanx_5th_01
+
+# ===========================================================================
+# Code Standards
+# ===========================================================================
+
+code_standards:
+  - "Operate in POSE mode when setting keyframes"
+  - "frame_set(frame) BEFORE inserting keys"
+  - "keyframe_insert(data_path, frame=frame) per bone"
+  - "Check rotation_mode per bone before inserting rotation keys"
+  - "view_layer.update() after posing, before reading transforms"
+  - "Always solve L side, then mirror to R"
+
+fbx_export:
+  bake:
+    visual_keying: true
+    clear_constraints: false  # KEEP constraints (shared rig)
+    bake_types: ['POSE']
+  export:
+    apply_unit_scale: true
+    apply_scale_options: 'FBX_SCALE_ALL'
+    bake_anim: true
+    bake_anim_use_all_actions: false
+    bake_anim_use_nla_strips: false
+    bake_anim_step: 1.0
+    bake_anim_simplify_factor: 0.0  # No simplification!
+    add_leaf_bones: false
+    primary_bone_axis: 'Y'
+    secondary_bone_axis: 'X'
+    axis_forward: '-Z'
+    axis_up: 'Y'
+
+fcurve_smoothing:
+  interpolation: 'BEZIER'
+  handle_type: 'AUTO_CLAMPED'
+
+action_naming: "{exercise}_{variant}_{reps}"
+
+# ===========================================================================
+# Muscle Table (24 muscles — canonical names for Unity matching)
+# ===========================================================================
+
+muscle_table:
+  - name: "Sternocleidomastoid"
+    name_ru: "Грудино-ключично-сосцевидная"
+  - name: "Pectoralis Major (Mid/Low)"
+    name_ru: "Середина и низ груди"
+  - name: "Upper Chest (Clavicular)"
+    name_ru: "Верх груди"
+  - name: "Trapezius (Upper)"
+    name_ru: "Трапеция, верх"
+  - name: "Teres muscle"
+    name_ru: "круглые мышцы спины"
+  - name: "Latissimus Dorsi"
+    name_ru: "Широчайшие / Крылья"
+  - name: "Erector Spinae"
+    name_ru: "Поясница / Разгибатели"
+  - name: "Rectus Abdominis"
+    name_ru: "Прямая мышца / Кубики"
+  - name: "Obliques"
+    name_ru: "Косые мышцы"
+  - name: "Serratus Anterior"
+    name_ru: "Зубчатые / Мышцы боксера"
+  - name: "Middle Deltoid"
+    name_ru: "Средняя дельта"
+  - name: "Front Deltoid"
+    name_ru: "Передняя дельта"
+  - name: "Rear Deltoid"
+    name_ru: "Задняя дельта"
+  - name: "Biceps Brachii"
+    name_ru: "Бицепс"
+  - name: "Triceps Brachii"
+    name_ru: "Трицепс"
+  - name: "Forearms"
+    name_ru: "Предплечья"
+  - name: "Gluteus Maximus"
+    name_ru: "Большая ягодичная"
+  - name: "Gluteus Medius"
+    name_ru: "Средняя ягодичная / Верх бока"
+  - name: "Quadriceps"
+    name_ru: "Квадрицепс / Перед бедра"
+  - name: "Hamstrings"
+    name_ru: "Бицепс бедра / Зад бедра"
+  - name: "Adductors"
+    name_ru: "Приводящие / Внутр. бедра"
+  - name: "Calves"
+    name_ru: "Икры"
+  - name: "Tibialis Anterior"
+    name_ru: "Передняя большеберцовая"

@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m py_compile job_manager.py)",
+      "Bash(python -m py_compile server.py)",
+      "mcp__obsidian__read_note",
+      "mcp__obsidian__patch_note",
+      "Bash(npm run:*)"
+    ]
+  }
+}
